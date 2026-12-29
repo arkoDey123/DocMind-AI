@@ -8,16 +8,16 @@ DocMind AI is a locally deployed document workspace that extracts available text
 
 Long PDFs, reports and spreadsheets can exceed a model's context window or consume a substantial portion of its token budget. Manually copying excerpts is slow and can lose source information. DocMind AI explores a reusable preprocessing layer that keeps originals available while producing smaller, portable context files.
 
-## The approach
+## Processing workflow
 
-1. **Intake** — An authenticated user uploads a supported document through the web workspace.
-2. **Fingerprint** — The backend computes a SHA-256 hash and checks for duplicates within the workspace.
+1. **Intake** — An authenticated user uploads a supported document.
+2. **Fingerprint** — The backend computes a SHA-256 hash and checks for duplicates.
 3. **Extract** — Apache Tika parses available text. Originals and extracted text are stored locally.
-4. **Organize** — PostgreSQL records metadata, processing status, extraction warnings and file fingerprints.
-5. **Select** — An offline, deterministic selector ranks extracted passages and selects those that fit the requested character budget.
-6. **Export** — Markdown includes source metadata and selected passages for use with an AI application.
+4. **Organize** — PostgreSQL records metadata, status, extraction warnings and fingerprints.
+5. **Select** — A deterministic local selector ranks passages and selects those that fit a character budget.
+6. **Export** — Markdown includes source metadata and selected passages.
 
-The selector can omit important information. Character limits are an approximation of context size and do not guarantee a particular model's token count.
+Character limits approximate context size and do not guarantee a particular model's token count. The selector can omit important information.
 
 ## Architecture
 
@@ -41,6 +41,24 @@ flowchart LR
 | Extraction | Apache Tika | Text parsing for supported formats |
 | Delivery | Docker Compose, Nginx | Local service orchestration and reverse proxy |
 
+## Project organization
+
+The backend groups code by feature with explicit responsibility boundaries.
+
+| Package | Responsibility |
+| --- | --- |
+| config | Application configuration and request security |
+| document.api | REST controller and response models |
+| document.application | Upload orchestration, file policy, extraction and context selection |
+| document.domain | Document entity, status and domain exceptions |
+| document.persistence | Spring Data repository |
+| document.storage | Local file storage and fingerprinting |
+| shared.error | Central API exception handling |
+
+The React application separates its entry point, shared layout, authentication and document features. Document API calls, hooks, types and presentation components have dedicated modules. Global styles and HTTP utilities have their own directories.
+
+Tests mirror the backend package layout. Editor configuration and Docker ignore files support consistent formatting and build boundaries. The frontend uses local system font fallbacks without a remote font request. The refactor preserves REST routes, the database schema and existing document volumes.
+
 ## API overview
 
 The API is rooted at /api/v1. Document endpoints require HTTP Basic authentication. Write requests require the X-DocMind-Request: 1 header.
@@ -53,7 +71,7 @@ The API is rooted at /api/v1. Document endpoints require HTTP Basic authenticati
 | GET | /documents/{id} | Retrieve document metadata |
 | GET | /documents/{id}/content | Retrieve extracted text |
 | GET | /documents/{id}/export | Export full extracted text as Markdown |
-| GET | /documents/{id}/context | Export compact Markdown with an optional maxCharacters parameter |
+| GET | /documents/{id}/context | Export compact Markdown with optional maxCharacters |
 
 The default context budget is 8,000 characters. Duplicate uploads return HTTP 409. The default upload limit is 50 MB.
 
@@ -73,7 +91,7 @@ Image-only files may produce no extracted text. The current implementation does 
 
 ## Validation
 
-The deployed MVP passed three automated tests. Local checks verified health, authentication, a text upload, compact export and duplicate detection. These checks do not establish extraction accuracy across every supported file format.
+The refactored MVP passed five automated tests. Local checks verified health, authentication and access to the existing document library after deployment. Earlier checks also verified text upload, compact export and duplicate detection. These checks do not establish extraction accuracy across every supported file format.
 
 ## Development roadmap
 
